@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Gym's マニュアルBot</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif; background: #7494C0; display: flex; flex-direction: column; }
+
+  /* Header */
+  .header { background: #7494C0; padding: 12px 16px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid rgba(0,0,0,.08); flex-shrink: 0; padding-top: max(12px, env(safe-area-inset-top)); }
+  .header-avatar { width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(135deg, #0984e3, #6c5ce7); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 18px; font-weight: 700; flex-shrink: 0; }
+  .header-info { flex: 1; }
+  .header-name { color: #fff; font-size: 16px; font-weight: 700; }
+  .header-status { color: rgba(255,255,255,.75); font-size: 11px; }
+
+  /* Chat area */
+  .chat-area { flex: 1; overflow-y: auto; padding: 16px 12px; display: flex; flex-direction: column; gap: 10px; scroll-behavior: smooth; -webkit-overflow-scrolling: touch; }
+
+  /* Message rows */
+  .msg-row { display: flex; gap: 8px; max-width: 88%; animation: fadeIn .25s ease; }
+  .msg-row.bot { align-self: flex-start; }
+  .msg-row.user { align-self: flex-end; flex-direction: row-reverse; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+  .msg-avatar { width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg, #0984e3, #6c5ce7); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 14px; font-weight: 700; flex-shrink: 0; margin-top: 2px; }
+  .msg-row.user .msg-avatar { display: none; }
+
+  /* Bubbles */
+  .bubble { padding: 10px 14px; font-size: 14px; line-height: 1.7; word-break: break-word; position: relative; }
+  .msg-row.bot .bubble { background: #fff; color: #2d3436; border-radius: 0 18px 18px 18px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .msg-row.user .bubble { background: #5B9A2C; color: #fff; border-radius: 18px 0 18px 18px; }
+
+  .bubble mark { background: #ffeaa7; color: #2d3436; padding: 1px 3px; border-radius: 3px; }
+  .bubble .section-title { font-weight: 700; color: #0984e3; margin-bottom: 4px; display: block; font-size: 15px; }
+  .bubble .tag-badge { display: inline-block; font-size: 10px; padding: 2px 8px; border-radius: 10px; font-weight: 600; margin-left: 6px; vertical-align: middle; }
+  .tag-badge.guide { background: #dfe6e9; color: #2d3436; }
+  .tag-badge.trouble { background: #ffeaa7; color: #6c5a00; }
+  .tag-badge.app { background: #81ecec; color: #00524d; }
+  .tag-badge.slide { background: #a29bfe; color: #fff; }
+  .tag-badge.reservation { background: #55efc4; color: #00352a; }
+  .tag-badge.sales { background: #fd79a8; color: #fff; }
+
+  .bubble .detail-content { margin-top: 8px; white-space: pre-wrap; font-size: 13px; line-height: 1.8; }
+  .bubble .see-more { color: #0984e3; font-size: 12px; cursor: pointer; display: inline-block; margin-top: 6px; font-weight: 600; }
+  .bubble .see-more:hover { text-decoration: underline; }
+  .bubble .detail-hidden { display: none; }
+  .bubble .detail-shown { display: block; }
+
+  .msg-time { font-size: 10px; color: rgba(0,0,0,.35); margin-top: 4px; padding: 0 4px; }
+  .msg-row.user .msg-time { text-align: right; }
+
+  /* Typing indicator */
+  .typing { display: flex; gap: 4px; padding: 12px 16px; }
+  .typing span { width: 8px; height: 8px; background: #b2bec3; border-radius: 50%; animation: typingDot 1.2s infinite; }
+  .typing span:nth-child(2) { animation-delay: .2s; }
+  .typing span:nth-child(3) { animation-delay: .4s; }
+  @keyframes typingDot { 0%,60%,100% { transform: translateY(0); } 30% { transform: translateY(-6px); } }
+
+  /* Quick replies */
+  .quick-replies { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 4px 44px; animation: fadeIn .3s ease; }
+  .quick-btn { padding: 7px 14px; background: #fff; border: 1.5px solid #0984e3; border-radius: 20px; font-size: 12px; color: #0984e3; cursor: pointer; font-weight: 600; transition: all .15s; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+  .quick-btn:hover, .quick-btn:active { background: #0984e3; color: #fff; }
+
+  /* Input area */
+  .input-area { background: #f5f6fa; padding: 8px 12px; display: flex; align-items: center; gap: 8px; border-top: 1px solid #dfe6e9; flex-shrink: 0; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .input-area input { flex: 1; padding: 10px 16px; border: none; border-radius: 22px; background: #fff; font-size: 16px; outline: none; -webkit-appearance: none; }
+  .input-area input::placeholder { color: #b2bec3; }
+  .send-btn { width: 44px; height: 44px; border-radius: 50%; background: #0984e3; border: none; color: #fff; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background .15s; flex-shrink: 0; -webkit-tap-highlight-color: transparent; }
+  .send-btn:hover { background: #0770c7; }
+  .send-btn:disabled { background: #b2bec3; cursor: default; }
+
+  /* Date separator */
+  .date-sep { text-align: center; padding: 8px 0; }
+  .date-sep span { background: rgba(0,0,0,.15); color: #fff; font-size: 11px; padding: 4px 12px; border-radius: 12px; }
+
+  /* Scrollbar */
+  .chat-area::-webkit-scrollbar { width: 4px; }
+  .chat-area::-webkit-scrollbar-thumb { background: rgba(0,0,0,.15); border-radius: 4px; }
+
+  /* Mobile optimizations */
+  @media (max-width: 600px) {
+    .msg-row { max-width: 94%; }
+    .bubble { font-size: 13.5px; padding: 9px 12px; }
+    .bubble .detail-content { font-size: 12.5px; }
+    .header-name { font-size: 15px; }
+    .quick-replies { padding-left: 8px; gap: 5px; }
+    .quick-btn { padding: 6px 11px; font-size: 11.5px; }
+    .msg-avatar { width: 30px; height: 30px; font-size: 12px; }
+    .header-avatar { width: 36px; height: 36px; font-size: 16px; }
+  }
+  @media (max-width: 380px) {
+    .msg-row { max-width: 96%; }
+    .bubble { font-size: 13px; padding: 8px 10px; }
+    .quick-btn { padding: 5px 9px; font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-avatar">G</div>
+  <div class="header-info">
+    <div class="header-name">Gym's マニュアルBot</div>
+    <div class="header-status">キーワードで検索できます</div>
+  </div>
+</div>
+
+<div class="chat-area" id="chatArea"></div>
+
+<div class="input-area">
+  <input type="text" id="msgInput" placeholder="質問を入力してください..." autocomplete="off" enterkeyhint="send">
+  <button class="send-btn" id="sendBtn" onclick="sendMessage()">&#10148;</button>
+</div>
+
+<script>
+const DATA = [
+  {
+    id: 1, title: "基本業務フロー", tag: "ガイド", tagClass: "guide",
+    keywords: "基本 業務 フロー 体験 予約 カウンセリング 入会 案内 手続き 初回 決済 顧客 アプリ サービス 継続 来店 トレーニング レジ 流れ 全体 ビジター 紹介",
+    snippet: "体験予約→来店→入会→決済→サービス継続までの一連の業務フロー",
+    detail: `■Gym's 基本業務フロー
+・体験予約（事前カウンセリング）
+・来店・体験トレーニング
+・入会案内・入会手続き
+・初回決済
+・顧客アプリの案内
+・サービス継続
+
+【体験予約の2つの方法】
+① ビジター予約サイト経由（24時間オンライン予約）
+  → アンケートで事前カウンセリング情報把握
+  → 広告効果測定タグ埋込可能
+② スタッフが店舗アプリから代理予約
+
+【入会手続き】
+・顧客アプリから: 来店不要でオンライン完結
+・店舗アプリから: 紙不要、ペーパーレス化
+
+【初回決済】
+① 店舗アプリ左メニューのレジアイコンをタップ
+② 対象顧客と対象メニューをセット
+③ 月額制は2ヶ月目以降自動決済
+
+【スタッフによる体験予約取得】
+① 予約カレンダー画面でクリック
+② 予約・ブロック追加モーダルで設定
+③ 顧客・メニュー・時間・トレーナーを指定して追加`
+  },
+  {
+    id: 2, title: "アプリの初期化", tag: "トラブル", tagClass: "trouble",
+    keywords: "初期化 リセット キャッシュ Cookie 不具合 動かない エラー 店舗アプリ 顧客アプリ Chrome おかしい 固まる フリーズ",
+    snippet: "アプリが正常に動作しない場合の初期化手順",
+    detail: `【初期化手順】
+① Chrome左上のメニューアイコンクリック
+② 「Cookieとサイトデータ」をクリック
+③ 「デバイス上のサイトデータを管理」をクリック
+④ 対象ドメインの右のゴミ箱マークでデータ削除
+
+対象ドメイン:
+・店舗アプリ → cp.gyms.jp
+・顧客アプリ → cl.gyms.jp`
+  },
+  {
+    id: 3, title: "アプリのバージョン確認", tag: "トラブル", tagClass: "trouble",
+    keywords: "バージョン 確認 不具合 問い合わせ OS iOS Android デバイス 端末 サポート LINE アプリデータ",
+    snippet: "不具合時のサポート問い合わせに必要な情報の確認方法",
+    detail: `【サポートに伝える情報】
+・アプリバージョン（アプリデータ）
+・端末のOSバージョン
+
+【アプリデータ確認方法】
+画面右上の人アイコン → メニュー →「アカウント。デバイス情報」
+
+【OSバージョン確認】
+■iOS: 設定 → 一般 → 情報 → iOSバージョン
+■Android: 設定 → デバイス情報 → Androidバージョン
+
+確認後、Gym'sサポート公式LINEへ連絡。`
+  },
+  {
+    id: 4, title: "よくあるQ&A", tag: "トラブル", tagClass: "trouble",
+    keywords: "FAQ Q&A 質問 よくある 権限 通知 並び替え チャット Googleカレンダー連携 サポート LINE マニュアル プラン 変更 解約 退会 領収書 カード 手数料 口座振込 決済 入金 サイクル 日割り 予約枠 開放 予約できない カレンダーがない レッスン記録 コメント トレーニング 売上データ 営業分析 無人 スマートロック SESAME オプション 画面 見切れ 未成年 PayPay AirPAY Square DGFT",
+    snippet: "システム・決済・予約・レッスン記録など、よくある質問と回答の一覧",
+    detail: `【システム】
+Q: 権限変更できる？ → 管理者毎に細かく設定可能
+Q: 通知のオンオフ → 管理者毎に設定可能
+Q: 並び替えは？ → ドラッグ&ドロップで可能
+Q: チャット機能は？ → なし。公式LINE推奨
+Q: Googleカレンダー連携 → 有料オプション
+
+【サポート・支払い】
+Q: サポート → 公式LINEで対応
+Q: 予約数の残り → 右上人アイコン→プラン・支払履歴
+Q: 領収書 → 管理画面からDL可能
+Q: プラン変更 → 変更フォームまたは公式LINE
+Q: 解約・退会 → 契約書確認→公式LINE
+
+【決済】
+Q: 決済手段 → クレジットカード＋口座振替(27日)
+Q: 入金サイクル → 1-15日締→月末 / 16-末締→翌15日
+Q: 27日が土日祝 → 翌営業日に引落
+Q: 月途中入会 → 初月手動調整推奨
+
+【予約】
+Q: 予約枠がない → 受付可能トレーナー未設定
+Q: カレンダーがない → 予約対象メニュー未設定
+
+【その他】
+Q: 無人営業 → SESAME連携で可能
+Q: オプションのダウングレード → 翌々月適用
+Q: 未成年入会 → 年齢制限なし`
+  },
+  {
+    id: 5, title: "顧客アプリ ダウンロード方法", tag: "アプリ", tagClass: "app",
+    keywords: "顧客 アプリ ダウンロード インストール iPhone iOS Android Google Play App Store 会員",
+    snippet: "顧客アプリ(iOS/Android)のダウンロード先URL",
+    detail: `【Android】
+https://play.google.com/store/apps/details?id=com.saucer.gyms_client.android
+
+【iPhone】
+https://apps.apple.com/jp/app/gyms/id6446471584`
+  },
+  {
+    id: 6, title: "店舗アプリ ダウンロード方法", tag: "アプリ", tagClass: "app",
+    keywords: "店舗 アプリ ダウンロード インストール iPhone iPad Android PWA Chrome 管理 スタッフ cp.gyms.jp",
+    snippet: "店舗アプリ(iOS/Android)のダウンロード方法",
+    detail: `【iPhone/iPad】
+App Storeから専用アプリをダウンロード
+
+【Android】
+※Google Play Storeからのダウンロードはできません
+① Google Chromeで管理画面(https://cp.gyms.jp)にアクセス
+② Chromeメニューから「アプリをインストール」をタップ
+③ 以降アプリとして利用可能`
+  },
+  {
+    id: 7, title: "Gym's推奨環境", tag: "ガイド", tagClass: "guide",
+    keywords: "推奨環境 対応 ブラウザ OS Windows Mac iOS Android Chrome Safari Edge パソコン スマホ タブレット Wi-Fi Cookie JavaScript",
+    snippet: "Gym'sを快適に利用するための推奨OS・ブラウザ環境",
+    detail: `【パソコン】
+・OS: Windows 10以降 / macOS 11(Big Sur)以降
+・ブラウザ: 最新版Chrome / Edge / Safari(Macのみ)
+
+【スマホ・タブレット】
+・iPad: iOS 15以上 / Safari or Chrome最新版
+・Android: Android 11以上 / Chrome最新版
+
+【その他】
+・JavaScript・Cookie有効が必要
+・Wi-Fi推奨（4G/5Gも利用可能）
+※iOS 12等の旧OSでは動作が重くなる可能性あり`
+  },
+  {
+    id: 8, title: "カートを利用したコース入会フロー", tag: "ガイド", tagClass: "guide",
+    keywords: "カート コース 入会 フロー 契約 チケット 決済 定期 購入 オプション 料金 ビジター パスワード gym 日付",
+    snippet: "店舗アプリからのカートを使ったコース入会の操作手順",
+    detail: `【フロー概要】
+① コース作成（スタッフ）
+② 顧客へコース内容設定（スタッフ）
+③ オンライン契約・入会処理（顧客）
+④ カート内容の決済・チケット付与（スタッフ）
+
+【操作詳細】
+1. 回数券・コースでコース作成
+2. ビジター顧客を作成→コース変更→オプション設定
+3. 入会処理ボタン→個人情報→カード登録→規約同意
+   閉じるPW: gym＋日付逆4桁(例:12/24→gym4221)
+4. カートから決済処理→チケット付与
+
+定期課金の場合は自動で継続処理`
+  },
+  {
+    id: 9, title: "動画ガイド", tag: "ガイド", tagClass: "guide",
+    keywords: "動画 ガイド 視聴 再生 操作 マニュアル ビデオ 初期設定 予約設定 種目 支払い 営業分析 チケットルール セミパーソナル ブロック 一括予約 顧客追加 体験予約 カレンダー",
+    snippet: "Gym'sの操作を動画で学べるガイド一覧（入門+詳細）",
+    detail: `【入門ガイド】
+・管理画面概要(5分)
+・顧客アプリ概要(4分)
+・管理画面からの予約(4分)
+・顧客アプリからの予約(3分)
+・前日リマインド〜レッスン記録(7分)
+・顧客追加と体験予約(4分)
+
+【詳細ガイド】
+■初期設定(1-1〜1-9): ガイドの使い方、予約前設定、チケットルール各種
+■予約設定(2-1〜2-3): 店舗全体、メニュー単位、セミパーソナル
+■予約画面(3-1〜3-5): カレンダー操作、ブロック、一括予約
+■種目(4-1〜4-5): 種目設定、体組成、マスタ管理、記録
+■生活の記録(5-1)
+■支払い(6-1〜6-8): 設定、カード、手動支払い、定期課金等
+■営業データ(7-1): 分析・ダウンロード
+■その他(8-1〜8-4): お知らせ、ポイント、権限、マルチログイン
+
+※動画が見られない場合、Safari/Chromeから直接確認
+※右下の再生速度変更で早送り可能`
+  },
+  {
+    id: 10, title: "Gym's 概要ガイド（予約・チケット・課金・連携）", tag: "ガイド", tagClass: "guide",
+    keywords: "概要 予約 チケット 課金 連携 スマートロック Googleカレンダー ホットペッパー Zoom SMS Push通知 POS 会計 定期課金 サブスクリプション 管理画面 顧客アプリ 独自アプリ パーソナル グループ セミパーソナル 無制限 簡易 厳密 月回数 週回数 都度 事前決済 現地払い ポイント 割引 クーポン 目標 Inbody RemoteLock Sesame SwitchBot イベント スクール",
+    snippet: "Gym'sの全機能概要: 予約・チケット・課金・外部連携など",
+    detail: `【Gym'sでできること】
+・予約機能: リソース(スタッフ)作成、予約ルール、メニュー作成
+・顧客管理: アカウント作成、メニュー設定、チケット付与
+・レッスン記録: 体組成・種目記録
+・ライフログ: 食事記録・AI分析・レビュー
+・支払い・課金: POS内蔵、カード、口座振替、定期課金
+・スマートロック: RemoteLock/Sesame/SwitchBot
+・外部連携: Googleカレンダー/HPB/Zoom/SMS/Push
+・イベント・スクール予約: 座席数管理・キャンセル待ち対応
+・ポイント/割引/クーポン機能
+・目標管理: 体組成・マイレコード連動
+
+【チケットルール】
+・無制限: チケット消化なし
+・チケット(簡易): 残枚数のみ管理
+・チケット(厳密): 有効期限・メニュー限定可
+・月回数制限: 毎月自動付与
+・週回数制限: 毎週の予約回数を制限
+・都度課金: 事前決済(カード)/現地払い
+
+【予約設定】
+・店舗全体: 予約枠公開、自動公開日、受付期間、キャンセル期限、最大同時予約数
+・メニュー: 時間、最大人数(パーソナル/グループ)、購入タイプ、リソース選択
+
+【画面構成】
+・管理者アプリ: https://cp.gyms.jp (PC/タブレット/スマホ)
+・顧客アプリ: https://cl.gyms.jp (iOS/Androidアプリあり)
+・店舗独自アプリ化も対応可能`
+  },
+  {
+    id: 11, title: "オンライン入会処理（店舗アプリ）", tag: "ガイド", tagClass: "guide",
+    keywords: "オンライン 入会 店舗 アプリ ペーパーレス 契約 手続き ビジター コース カード 規約 同意 休会 退会 停止 パスワード gym",
+    snippet: "店舗タブレットでの入会手続き(ペーパーレス)の流れ",
+    detail: `【操作フロー】
+① 顧客をビジター状態で作成
+② 契約コースを設定
+③ 入会処理ボタンタップ
+④ 個人情報入力（顧客操作）
+⑤ クレジットカード登録
+⑥ 契約内容・規約確認→同意→申込
+   閉じるPW: gym＋日付逆4桁
+
+入会処理は契約記録のみ。
+課金処理は別途管理画面から。
+
+【休会】
+① 顧客設定→状態:停止中(ログイン制限・定期停止)
+② 休会用コース作成(例:月1,100円・チケット0枚)
+
+【退会】
+・アカウント残す → 状態:停止中
+・アカウント不要 → 顧客管理から削除`
+  },
+  {
+    id: 12, title: "オンライン入会処理（顧客アプリ）", tag: "ガイド", tagClass: "guide",
+    keywords: "オンライン 入会 顧客 アプリ 自分 申込 カード 規約 同意 タスク メール 通知 ビジター ログイン",
+    snippet: "顧客が自分のスマホからオンライン入会する手順",
+    detail: `【メリット】
+・24時間いつでも入会手続き可能
+・店舗での手間削減
+・申込内容が双方にメール自動送信
+・管理画面にタスク自動追加
+
+【操作フロー】
+① 顧客アカウントをビジター状態で作成
+② ログイン情報を顧客に通知
+③ 顧客がホーム下部「入会する」ボタン
+④ 個人情報入力
+⑤ 契約コース選択
+⑥ クレジットカード登録
+⑦ 契約内容・規約確認→同意→申込完了
+
+入会処理は契約記録のみ。
+課金処理は別途管理画面から。`
+  },
+  {
+    id: 13, title: "初期カウンセリング", tag: "ガイド", tagClass: "guide",
+    keywords: "初期 カウンセリング 内部メモ カルテ テンプレート 顧客管理 体験 来店 ニーズ 目標 情報 記録",
+    snippet: "顧客内部メモを活用した初期カウンセリングの記録方法",
+    detail: `【概要】
+顧客管理の「内部メモ」でカウンセリング内容を記録。
+テンプレート設定も可能。
+
+【テンプレート設定】
+事業者共通設定 → 顧客作成時の初期設定
+→ 顧客内部メモテンプレートを設定
+
+【カウンセリング記録】
+顧客管理 → 対象顧客 → 顧客内部カルテ
+→ テンプレートに沿って情報入力
+
+【利用シーン】
+・体験来店時のニーズ・目標記録
+・過去のカウンセリング確認・参照
+・継続的な顧客フォロー`
+  },
+  {
+    id: 14, title: "ライフログ機能ガイド", tag: "ガイド", tagClass: "guide",
+    keywords: "ライフログ 食事 体重 睡眠 栄養 AI分析 PFC カロリー タンパク質 脂質 炭水化物 コメント 返信 目標 体組成 グラフ LMポイント 本部 店舗 会員 設定 オンオフ 写真 画像 レビュー アドバイス 血圧 体温 血糖値 生活習慣",
+    snippet: "ライフログ機能の全操作ガイド（AI分析・3階層設定・コメント返信）",
+    detail: `【機能概要】
+会員の体重・食事・睡眠データの確認＆コメント返信。
+AI分析によるPFC自動推定・週間レビュー対応。
+
+【3階層のオン/オフ設定】
+① 本部レベル: 事業者共通設定→ライフログ機能オン/オフ
+② 店舗レベル: 店舗設定→AI機能（栄養分析・レビュー等）
+   ※AI機能にはLMポイント残高が必要
+③ 会員レベル: 会員詳細→編集→ライフログ・AI利用
+
+【確認できるデータ】
+・体組成: 体重・体脂肪率・筋肉量・脂肪量
+・食事: 写真・AI分析(カロリー・PFC・糖質・食物繊維)
+・1日の栄養サマリー
+・睡眠: 就寝/起床時刻・睡眠時間
+・健康指標: 血圧・脈拍・体温・血糖値
+・生活習慣チェック・AIアドバイス(週間自動生成)
+
+【コメント返信】
+詳細画面→コメント入力→「返信する」
+→ 会員アプリに通知、ステータスが返信済に
+
+【運用ポイント】
+・提出から24時間以内の返信が理想
+・改善点は1つに絞る
+・次のアクションを明示`
+  },
+  {
+    id: 15, title: "コースマスタ 設定・運用ガイド", tag: "ガイド", tagClass: "guide",
+    keywords: "コースマスタ コース 設定 運用 料金 プラン 予約ルール チケット 定期購入 サブスクリプション 入会 変更 一括管理 テンプレート 回数券 オプション 日割り 利用開始日 有効期限 週回数 月回数 キャンセル スマートロック CSV 購入 即時 予約変更",
+    snippet: "コースマスタの作成・設定・運用パターン全ガイド",
+    detail: `【コースマスタとは】
+料金プラン・予約ルール・利用権限のテンプレート。
+顧客にコース登録すると設定が自動適用。
+
+【設定項目】
+・基本情報: コース名・説明・表示制御
+・顧客アプリ: 入会/購入画面での表示
+・入会挙動: 自動決済、利用開始日ルール、日割り
+・価格: チケット価格、定期購入、オプション商品
+・チケットルール: 無制限/簡易/厳密/月回数/週回数
+・予約ルール: 最大同時予約数、時間帯、他店利用
+・キャンセル設定: 回数・計測期間
+・スマートロック: 解除権限・時間帯
+
+【顧客へのコース登録】
+① 入会時: 顧客作成→コース選択→保存
+② 即時変更: コース設定→新コース選択
+③ 予約変更: 翌月以降に変更をスケジュール
+
+【コースマスタの設定を利用】
+・オン: コースマスタをリアルタイム参照（一括管理）
+・オフ: 顧客ごと個別設定（カスタマイズ向け）
+・変更はリアルタイムで全オン顧客に即反映
+
+【運用パターン例】
+① 全顧客統一管理（全員オン）
+② 基本統一＋一部個別（VIP等だけオフ）
+③ 段階的移行（新規→既存順次切替）`
+  },
+  {
+    id: 16, title: "動画機能ガイド", tag: "ガイド", tagClass: "guide",
+    keywords: "動画 機能 アップロード 登録 種目動画 レッスン動画 mp4 mov ファイル 500MB 容量 フォーム 解説 お手本 マイレコード 動画管理",
+    snippet: "種目動画（全体向け）・レッスン動画（個人向け）の登録ガイド",
+    detail: `【動画の種類】
+① 種目動画（店舗全体向け）: お手本・フォーム解説
+   → 全会員が閲覧可能
+   → 登録: 事業者共通設定→種目マスタ→種目編集
+② レッスン動画（個人向け）: トレーニング記録
+   → 該当会員のみ閲覧
+   → 登録: サイドメニュー→レッスン→レッスン編集
+
+【共通仕様】
+・1ファイル最大: 500MB
+・1レコードあたり最大10ファイル
+・対応: mp4, mov等の動画ファイル
+・保存容量: 店舗ごとに上限あり
+
+【動画管理ページ】
+URLバーに /videos/ と入力でアクセス
+ファイル名・顧客名で検索、種別で絞り込み可能`
+  },
+  {
+    id: 17, title: "会員さま向けご利用ガイド", tag: "ガイド", tagClass: "guide",
+    keywords: "会員 利用ガイド ログイン ホーム 予約 マイレコード トレーニング 自主トレ チャレンジ 前後比較 ビフォーアフター ガイド 種目 食事記録 栄養分析 目標設定 PFC カロリー レーダーチャート 支払い カード プロフィール 設定 通知 パスワード 顧客アプリ",
+    snippet: "会員アプリの全機能ガイド（予約・記録・食事管理・設定）",
+    detail: `【ログイン】
+店舗からのメールのURLでログイン
+PW忘れ→「パスワードをお忘れですか？」からリセット
+
+【予約する】
+メニュー→予約→新規予約→カレンダーで空き枠タップ
+→メニュー選択→予約確認→予約する
+・イベント(グループ)予約も対応
+・支払: チケット消化 or 都度払い(現地/事前決済)
+
+【予約確認・変更・キャンセル】
+予約一覧から詳細→変更/キャンセル可能
+Googleカレンダー追加対応
+
+【マイレコード】
+受講済みレッスンの記録確認（体組成・種目・動画等）
+自主トレ記録: 日付・体組成・種目を自分で登録
+
+【食事管理】
+・食事記録: 写真(最大4枚)+テキスト→AI自動栄養分析
+・栄養分析: レーダーチャート・日次/週次・目標比較
+・目標設定: 体重・活動レベル・PFCパターン→自動計算
+
+【チャレンジ・前後比較】
+ビフォーアフター写真+数値比較(正面・背面・側面)
+
+【その他】
+支払い履歴・カード登録変更・プロフィール・通知設定`
+  },
+  {
+    id: 18, title: "領収書", tag: "ガイド", tagClass: "guide",
+    keywords: "領収書 発行 印刷 PDF 支払い 支払管理 支払履歴 レシート receipt プリント ブラウザ",
+    snippet: "店舗アプリ・顧客アプリでの領収書の発行方法",
+    detail: `【店舗側での領収書発行】
+1. 管理画面「支払い管理」を開く
+2. 対象の支払いデータの「⋮」をタップ →「領収書」を選択
+3. 領収書画面が表示される
+4. 印刷やPDF保存は「このページを印刷する」をタップ
+
+【顧客側での領収書発行】
+1. 顧客アプリで「支払履歴」を開く
+2. 対象の支払いデータの「領収書」をタップ
+3. 以降は店舗側と同様の流れ
+
+⚠️ 注意: 顧客アプリ上からは印刷ができない仕様のため、印刷の際はウェブブラウザからアクセスしてください。`
+  },
+  {
+    id: 19, title: "予約情報通知ロジック", tag: "予約CMP", tagClass: "guide",
+    keywords: "通知 ロジック 予約 メール トレーナー 管理者 顧客 変更 取得 スタート時間 権限 通知オン メールアドレス 予約操作 リマインド",
+    snippet: "予約取得時・予約変更時の通知条件ロジック",
+    detail: `【予約取得時の通知】
+・トレーナー: メールアドレス設定がある場合に通知
+・管理者: 「顧客アプリから」or「管理アプリから通知オン」で予約取得した場合
+  ※メールアドレス設定あり＋予約通知オン＋予約対象店舗の予約操作権限が必要
+・顧客: 同上の条件
+
+【予約変更時の通知】
+・トレーナー: 「スタート時間変更」or「トレーナー変更」かつメール設定あり
+・管理者・顧客: 「顧客アプリから」or「管理アプリから通知オン」でスタート時間変更があった場合
+  ※条件は取得時と同様`
+  },
+  {
+    id: 20, title: "ビジター予約（体験予約）", tag: "予約CMP", tagClass: "guide",
+    keywords: "ビジター 予約 体験 専用URL アカウント 自動発行 アンケート 予約メニュー 説明文 テンプレート 公式LINE リッチメニュー HP ホームページ 新規 集客 体験予約",
+    snippet: "ビジター予約（体験予約）の設定と利用方法。専用URLでアカウント自動発行。",
+    detail: `【概要】
+専用URLからお客様がスムーズに体験予約可能。
+予約と同時に顧客アカウントが自動発行される。
+
+【顧客側の操作】
+① 個人情報の入力（専用URL→必要事項→利用規約同意）
+  ※体験用アンケートを必須項目に設定可能
+  ※この時点でアカウント自動発行
+② 予約日時の選択（①と②は順序入替可能）
+③ 予約内容の確認と確定
+④ 予約完了通知メール受信
+
+【店舗側の操作】
+① 管理画面→予約設定→ビジター予約
+② 予約用URLを店舗HP・公式LINEリッチメニュー等に設置
+③ 対象予約メニューの設定
+④ 説明文・完了メールテンプレートのカスタマイズ`
+  },
+  {
+    id: 21, title: "スタッフ勤怠管理（シフト登録）", tag: "予約CMP", tagClass: "guide",
+    keywords: "勤怠 シフト 登録 スタッフ トレーナー 勤務 休日 パターン カレンダー 翌月 公開 スケジュール 勤怠パターン",
+    snippet: "スタッフのシフト登録・勤怠パターン設定の操作方法",
+    detail: `【概要】
+・シフト登録: スタッフごとに勤務シフトを登録
+・勤怠パターン: 事前にパターン作成で適用が容易
+
+【操作フロー】
+① 管理画面カレンダー→画面右下「＋」アイコンタップ
+② 勤怠管理モーダル→各スタッフの勤務時間と休日を設定
+③ 勤怠パターンを利用して登録（推奨）
+
+【注意】
+翌月予約枠の自動公開機能を利用中の場合は、
+公開日までに翌月分のシフト登録を完了すること`
+  },
+  {
+    id: 22, title: "仮予約コントロール（体験予約の仕組み）", tag: "予約新規集客", tagClass: "guide",
+    keywords: "仮予約 コントロール 取りこぼし 運営コスト 削減 体験 自動 即時 ダミー スタッフ セルフ 予約 当日 本予約 コンバージョン 集客 ハイブリッド 調整 省力化",
+    snippet: "予約の取りこぼし防止＆コスト削減を両立するGym's独自の仮予約機能",
+    detail: `【Gym's独自の仮予約コントロール機能】
+お客様にセルフ予約させながら、
+即時予約可能→自動で本予約確定、
+調整必要→仮予約として保持する仕組み。
+
+【ポイント】
+① 即時予約可能な場合
+  → システムが自動判定→人の手を介さず本予約確定
+② 即時予約できない場合
+  → ダミースタッフで仮予約を受付→後から調整
+③ 後から最適なスタッフに割り当て
+  → 空きが出たら本予約へ切り替え
+④ 当日予約の制御
+  → 即時対応可能な実スタッフのみ表示
+
+【導入メリット】
+・コンバージョンレート向上
+・運営コスト削減（即時予約は完全自動化）
+・現場が楽になる（スタッフが調整役にならない）
+・予約業務の省力化と体験予約数の最大化`
+  },
+  {
+    id: 23, title: "共通予約ルール", tag: "予約CMP", tagClass: "guide",
+    keywords: "共通 予約ルール メニュー 個別 トライアル 体験 レッスン 予約受付 最大同時 制約 ルール名 特別 予約数 制御",
+    snippet: "予約メニュー単位で個別ルールを設定する共通予約ルール機能",
+    detail: `【概要】
+店舗全体の設定とは別に、予約メニュー単位で
+個別の予約ルールを設定できる機能。
+トライアルや体験レッスンなど特別条件メニューに有効。
+予約メニューを跨いだ予約数の制御も可能。
+
+【操作】
+① 共通予約ルールにアクセス
+② 画面右上の「追加」をタップ
+③ ルール名（例: トライアル予約）を設定
+④ 予約制約を設定（予約受付期間、最大同時予約数など）
+⑤ 該当予約メニューにルールを適用`
+  },
+  {
+    id: 24, title: "Gym's操作マニュアル（スライド）", tag: "スライド", tagClass: "slide",
+    keywords: "操作 マニュアル スライド 管理画面 メニュー 構成 基本操作 予約 カレンダー 顧客管理 プレゼン 前提条件 決済 口座振替 クレジット JACCS 入会フロー パターン 9日 27日 締め日 勤怠 現金 振り込み 領収書",
+    snippet: "Gym'sの基本操作・決済・入会フローをスライド形式でまとめたマニュアル（全19枚）",
+    detail: `【前提条件】
+・GYMSでできること: 入会手続き〜決済〜予約を一元管理
+・予約の仕組み: 顧客アプリから直接予約不可。LINE/口頭→GYMSに反映
+・できること: 入会手続き/決済/チケット発行・付与/営業分析/入退会・変更処理
+
+【決済方法】
+・通常: 口座引き落とし（口座振替）
+・当月分は間に合わないためクレジット決済
+・9日以降入会→当月＆次月分2ヶ月クレジット→以後口座引落
+・変更締め日: 毎月9日 / 引落日: 毎月27日
+・定期課金者: 入会→クレジット決済→JACCS口座登録URL送付
+
+【入会フローパターン】
+①3/1~9入会・当月スタート ②3/1~9入会・次月スタート
+③3/10~31入会・当月スタート ④3/10~31入会・次月スタート
+
+【現金・振込対応】
+振込・現金も可能。毎月27日までに次月分支払→手動チケット付与`
+  },
+  {
+    id: 25, title: "GYMS本部タスクフロー（スライド）", tag: "スライド", tagClass: "slide",
+    keywords: "本部 タスク フロー 月間 スケジュール 休会 復帰 請求 データ 確定 引き落とし 未納 回収 メンテ マンスリー 報告書 月末 チェックシート コース変更 退会処理",
+    snippet: "月初～月末の本部タスクスケジュール（全6枚）。毎月のルーティン業務。",
+    detail: `【月間スケジュール】
+1日: 休会者復帰リマインド
+9日: ジムズ変更締め日
+9-12日: 請求データ確定前チェック
+12日: 事前チェックメール配信
+13日: 最終チェック＆確定
+20日: 次月予約完了日
+27日: 口座引き落とし実行
+27日～月末: 未納者連絡・回収
+月末～: マシンメンテ・明細書・月末報告書
+
+【休会者復帰リマインド】
+マンスリーシートの復帰時期を参照
+→ 報告チャットで全体に確認を促す
+（例: 5月復帰 → 4月9日までに変更手続き必要）`
+  }
+];
+
+const chatArea = document.getElementById("chatArea");
+const msgInput = document.getElementById("msgInput");
+const sendBtn = document.getElementById("sendBtn");
+
+const QUICK_SUGGESTIONS = ["入会手続き", "予約できない", "チケット", "決済方法", "休会・退会", "アプリ ダウンロード", "月間タスク", "ライフログ", "コースマスタ", "領収書", "体験予約", "シフト登録", "通知ロジック", "仮予約", "共通予約ルール", "食事管理", "動画"];
+
+function getTime() {
+  const d = new Date();
+  return d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+
+function scrollToBottom() {
+  setTimeout(() => { chatArea.scrollTop = chatArea.scrollHeight; }, 50);
+}
+
+function addDateSep() {
+  const d = new Date();
+  const days = ["日","月","火","水","木","金","土"];
+  const text = d.getFullYear() + "/" + (d.getMonth()+1) + "/" + d.getDate() + "(" + days[d.getDay()] + ")";
+  chatArea.innerHTML += '<div class="date-sep"><span>' + text + '</span></div>';
+}
+
+function addBotMsg(html) {
+  const row = document.createElement("div");
+  row.className = "msg-row bot";
+  row.innerHTML = '<div class="msg-avatar">G</div><div><div class="bubble">' + html + '</div><div class="msg-time">' + getTime() + '</div></div>';
+  chatArea.appendChild(row);
+  scrollToBottom();
+}
+
+function addUserMsg(text) {
+  const row = document.createElement("div");
+  row.className = "msg-row user";
+  row.innerHTML = '<div><div class="bubble">' + escapeHtml(text) + '</div><div class="msg-time">' + getTime() + '</div></div>';
+  chatArea.appendChild(row);
+  scrollToBottom();
+}
+
+function addQuickReplies(items) {
+  const div = document.createElement("div");
+  div.className = "quick-replies";
+  div.innerHTML = items.map(q => '<span class="quick-btn" onclick="quickReply(\'' + q.replace(/'/g, "\\'") + '\')">' + q + '</span>').join("");
+  chatArea.appendChild(div);
+  scrollToBottom();
+}
+
+function addTyping() {
+  const row = document.createElement("div");
+  row.className = "msg-row bot";
+  row.id = "typingIndicator";
+  row.innerHTML = '<div class="msg-avatar">G</div><div class="bubble"><div class="typing"><span></span><span></span><span></span></div></div>';
+  chatArea.appendChild(row);
+  scrollToBottom();
+}
+
+function removeTyping() {
+  const el = document.getElementById("typingIndicator");
+  if (el) el.remove();
+}
+
+function toggleDetail(id) {
+  const el = document.getElementById("detail-" + id);
+  const btn = document.getElementById("btn-" + id);
+  if (!el || !btn) return;
+  if (el.classList.contains("detail-hidden")) {
+    el.classList.remove("detail-hidden");
+    el.classList.add("detail-shown");
+    btn.textContent = "\u25b2 閉じる";
+  } else {
+    el.classList.remove("detail-shown");
+    el.classList.add("detail-hidden");
+    btn.textContent = "\u25bc 詳しく見る";
+  }
+  scrollToBottom();
+}
+
+function search(query) {
+  const q = query.toLowerCase();
+  const tokens = q.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return [];
+
+  return DATA.map(d => {
+    const haystack = (d.title + " " + d.keywords + " " + d.snippet + " " + d.detail).toLowerCase();
+    let score = 0, matched = 0;
+    tokens.forEach(tok => {
+      if (haystack.includes(tok)) { matched++; score += (haystack.split(tok).length - 1); }
+      if (d.title.toLowerCase().includes(tok)) score += 5;
+      if (d.keywords.toLowerCase().includes(tok)) score += 3;
+    });
+    return { ...d, score, matched };
+  }).filter(d => d.matched > 0).sort((a, b) => b.score - a.score).slice(0, 5);
+}
+
+function highlightText(text, query) {
+  const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+  let result = escapeHtml(text);
+  tokens.forEach(tok => {
+    const regex = new RegExp("(" + escapeRegex(escapeHtml(tok)) + ")", "gi");
+    result = result.replace(regex, "<mark>$1</mark>");
+  });
+  return result;
+}
+
+function escapeHtml(s) { return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+function escapeRegex(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+
+function buildResultHtml(item, query) {
+  const uid = "r" + item.id + "_" + Date.now();
+  const snippet = query ? highlightText(item.snippet, query) : escapeHtml(item.snippet);
+  const detail = query ? highlightText(item.detail, query) : escapeHtml(item.detail);
+  return '<span class="section-title">' + escapeHtml(item.title) + '<span class="tag-badge ' + item.tagClass + '">' + escapeHtml(item.tag) + '</span></span>' +
+    snippet +
+    '<div id="detail-' + uid + '" class="detail-content detail-hidden">' + detail + '</div>' +
+    '<span id="btn-' + uid + '" class="see-more" onclick="toggleDetail(\'' + uid + '\')">\u25bc 詳しく見る</span>';
+}
+
+function sendMessage() {
+  const text = msgInput.value.trim();
+  if (!text) return;
+  msgInput.value = "";
+  msgInput.blur();
+  addUserMsg(text);
+  addTyping();
+
+  const delay = 400 + Math.random() * 400;
+  setTimeout(() => {
+    removeTyping();
+    const results = search(text);
+
+    if (results.length === 0) {
+      addBotMsg("すみません、「" + escapeHtml(text) + "」に該当する情報が見つかりませんでした。\n\n別のキーワードで試してみてください。例えば「入会」「予約」「チケット」「決済」などで検索できます。");
+      addQuickReplies(QUICK_SUGGESTIONS.slice(0, 4));
+    } else if (results.length === 1) {
+      addBotMsg(buildResultHtml(results[0], text));
+    } else {
+      addBotMsg(results.length + "件の関連情報が見つかりました！");
+      results.forEach(r => addBotMsg(buildResultHtml(r, text)));
+    }
+  }, delay);
+}
+
+function quickReply(text) {
+  msgInput.value = text;
+  sendMessage();
+}
+
+// Init
+addDateSep();
+addBotMsg("こんにちは！ Gym's マニュアルBotです。\n\nGym'sの使い方について何でも聞いてください。キーワードを入力すると、関連するマニュアルの情報をお返しします。");
+addQuickReplies(QUICK_SUGGESTIONS);
+
+msgInput.addEventListener("keydown", function(e) {
+  if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); sendMessage(); }
+});
+
+// Prevent iOS keyboard zoom
+document.addEventListener("touchstart", function(){}, {passive: true});
+</script>
+</body>
+</html>
